@@ -1,0 +1,6 @@
+{
+  "name": "CrestLend",
+  "description": "Digital lending and credit lifecycle Android app with exact minor-unit EMI/APR math, KYC onboarding, deterministic underwriting, 8-state loan tracking, and an auditable double-entry ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
