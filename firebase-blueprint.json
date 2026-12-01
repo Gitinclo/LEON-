@@ -1,0 +1,387 @@
+{
+  "entities": {
+    "BorrowerProfile": {
+      "title": "BorrowerProfile",
+      "description": "Borrower onboarding, KYC status, income details, compliance consents, and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Borrower legal full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Borrower email address."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the borrower email has been verified."
+        },
+        "otpVerified": {
+          "type": "boolean",
+          "description": "Whether the borrower completed the OTP verification checkpoint."
+        },
+        "employmentType": {
+          "type": "string",
+          "enum": ["SALARIED", "SELF_EMPLOYED", "BUSINESS_OWNER"],
+          "description": "Borrower employment classification."
+        },
+        "monthlyIncomeMinor": {
+          "type": "integer",
+          "description": "Verified monthly income in integer minor currency units (paise/cents)."
+        },
+        "monthlyObligationsMinor": {
+          "type": "integer",
+          "description": "Existing monthly debt obligations in integer minor currency units."
+        },
+        "kycIdMasked": {
+          "type": "string",
+          "description": "Masked national/tax ID reference (e.g., PAN/SSN last 4)."
+        },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["NOT_STARTED", "SUBMITTED", "VERIFIED"],
+          "description": "Current KYC verification state."
+        },
+        "consentBureauPull": {
+          "type": "boolean",
+          "description": "Explicit borrower consent for credit underwriting check."
+        },
+        "consentKfsTerms": {
+          "type": "boolean",
+          "description": "Explicit borrower consent for Key Fact Statement / APR disclosures."
+        },
+        "consentPrivacyPolicy": {
+          "type": "boolean",
+          "description": "Explicit borrower consent for minimal data privacy policy."
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP"],
+          "description": "Preferred region currency code."
+        },
+        "themePreset": {
+          "type": "string",
+          "enum": ["EMERALD_SLATE", "MIDNIGHT_TEAL", "ROYAL_COBALT"],
+          "description": "Selected app visual theme preset."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "email",
+        "emailVerified",
+        "otpVerified",
+        "employmentType",
+        "monthlyIncomeMinor",
+        "monthlyObligationsMinor",
+        "kycIdMasked",
+        "kycStatus",
+        "consentBureauPull",
+        "consentKfsTerms",
+        "consentPrivacyPolicy",
+        "currencyCode",
+        "themePreset",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LoanApplication": {
+      "title": "LoanApplication",
+      "description": "End-to-end loan application with exact minor-unit terms, underwriting decision, 8-state lifecycle, and amortization schedule.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "productType": {
+          "type": "string",
+          "enum": ["PERSONAL", "MICRO_CREDIT", "AUTO", "BUSINESS"],
+          "description": "Selected loan product category."
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP"],
+          "description": "ISO currency code for minor-unit amounts."
+        },
+        "principalMinor": {
+          "type": "integer",
+          "description": "Requested principal in integer minor units."
+        },
+        "approvedPrincipalMinor": {
+          "type": "integer",
+          "description": "Underwritten approved principal in integer minor units."
+        },
+        "tenureMonths": {
+          "type": "integer",
+          "description": "Loan repayment tenure in months."
+        },
+        "annualRateBps": {
+          "type": "integer",
+          "description": "Nominal annual interest rate in basis points (100 bps = 1.00%)."
+        },
+        "aprBps": {
+          "type": "integer",
+          "description": "Effective Annual Percentage Rate including fees in basis points."
+        },
+        "processingFeeMinor": {
+          "type": "integer",
+          "description": "Upfront processing fee in integer minor units."
+        },
+        "emiMinor": {
+          "type": "integer",
+          "description": "Standard monthly EMI in integer minor units."
+        },
+        "totalInterestMinor": {
+          "type": "integer",
+          "description": "Total interest over full tenure in integer minor units."
+        },
+        "totalPayableMinor": {
+          "type": "integer",
+          "description": "Total repayment amount (principal + interest + fees) in minor units."
+        },
+        "remainingPrincipalMinor": {
+          "type": "integer",
+          "description": "Outstanding principal balance in integer minor units."
+        },
+        "paidInstallmentsCount": {
+          "type": "integer",
+          "description": "Number of EMI installments paid to date."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "KYC_PENDING",
+            "UNDERWRITING",
+            "APPROVED",
+            "DISBURSED",
+            "ACTIVE",
+            "CLOSED",
+            "DEFAULTED"
+          ],
+          "description": "Explicit validated loan lifecycle state."
+        },
+        "underwritingScore": {
+          "type": "integer",
+          "description": "Deterministic underwriting score (0-900)."
+        },
+        "creditGrade": {
+          "type": "string",
+          "enum": ["PENDING", "A", "B", "C", "D", "DECLINED"],
+          "description": "Credit risk tier assigned by underwriting."
+        },
+        "reasonCodes": {
+          "type": "array",
+          "description": "Deterministic underwriting decision reason codes."
+        },
+        "statusHistory": {
+          "type": "array",
+          "description": "Ordered audit log of state transitions."
+        },
+        "installments": {
+          "type": "array",
+          "description": "Amortization installment schedule entries in minor units."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "description": "Client-generated idempotency key preventing duplicate submissions."
+        },
+        "coolingOffHours": {
+          "type": "integer",
+          "description": "Regulatory look-up / cooling-off period in hours."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "productType",
+        "currencyCode",
+        "principalMinor",
+        "approvedPrincipalMinor",
+        "tenureMonths",
+        "annualRateBps",
+        "aprBps",
+        "processingFeeMinor",
+        "emiMinor",
+        "totalInterestMinor",
+        "totalPayableMinor",
+        "remainingPrincipalMinor",
+        "paidInstallmentsCount",
+        "status",
+        "underwritingScore",
+        "creditGrade",
+        "reasonCodes",
+        "statusHistory",
+        "installments",
+        "idempotencyKey",
+        "coolingOffHours",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry auditable financial journal entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Borrower Firebase UID."
+        },
+        "loanId": {
+          "type": "string",
+          "description": "Associated loan application document ID."
+        },
+        "transactionGroupId": {
+          "type": "string",
+          "description": "Shared ID grouping balanced entries for a single financial event."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "description": "Idempotency key associated with the originating transaction."
+        },
+        "entryType": {
+          "type": "string",
+          "enum": [
+            "DISBURSEMENT",
+            "PROCESSING_FEE",
+            "REPAYMENT_PRINCIPAL",
+            "REPAYMENT_INTEREST",
+            "COOLING_OFF_REVERSAL",
+            "PENALTY"
+          ],
+          "description": "Ledger posting category."
+        },
+        "debitAccount": {
+          "type": "string",
+          "description": "General ledger account debited."
+        },
+        "creditAccount": {
+          "type": "string",
+          "description": "General ledger account credited."
+        },
+        "amountMinor": {
+          "type": "integer",
+          "description": "Positive monetary amount in integer minor units."
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP"],
+          "description": "ISO currency code."
+        },
+        "note": {
+          "type": "string",
+          "description": "Human-readable audit description."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "loanId",
+        "transactionGroupId",
+        "idempotencyKey",
+        "entryType",
+        "debitAccount",
+        "creditAccount",
+        "amountMinor",
+        "currencyCode",
+        "note",
+        "createdAt"
+      ]
+    },
+    "IdempotencyRecord": {
+      "title": "IdempotencyRecord",
+      "description": "Immutable idempotency registry entry preventing duplicate applications, disbursements, repayments, or payment webhooks.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Borrower Firebase UID."
+        },
+        "operationType": {
+          "type": "string",
+          "enum": ["APPLICATION", "DISBURSEMENT", "REPAYMENT", "WEBHOOK", "COOLING_OFF"],
+          "description": "Financial operation protected by this key."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "description": "Unique idempotency key string."
+        },
+        "loanId": {
+          "type": "string",
+          "description": "Target loan application document ID."
+        },
+        "amountMinor": {
+          "type": "integer",
+          "description": "Transaction amount in integer minor units."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PROCESSED"],
+          "description": "Completion state of the idempotent operation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "operationType",
+        "idempotencyKey",
+        "loanId",
+        "amountMinor",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/borrower_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/BorrowerProfile" },
+      "description": "Per-user borrower KYC profile, income metrics, and regulatory consents."
+    },
+    "/loan_applications/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanApplication" },
+      "description": "Loan applications, underwriting decisions, lifecycle state history, and EMI schedules."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable append-only double-entry financial ledger records."
+    },
+    "/idempotency_keys/{keyDocId}": {
+      "schema": { "$ref": "#/entities/IdempotencyRecord" },
+      "description": "Immutable idempotency guards for applications, disbursements, repayments, and webhooks."
+    }
+  }
+}

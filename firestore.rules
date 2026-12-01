@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'creatergame31@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCurrency(code) {
+      return code in ['INR', 'USD', 'EUR', 'GBP'];
+    }
+
+    function isValidLoanStatus(status) {
+      return status in [
+        'DRAFT',
+        'KYC_PENDING',
+        'UNDERWRITING',
+        'APPROVED',
+        'DISBURSED',
+        'ACTIVE',
+        'CLOSED',
+        'DEFAULTED'
+      ];
+    }
+
+    function isValidLoanTransition(fromStatus, toStatus) {
+      return (fromStatus == 'DRAFT' && toStatus in ['KYC_PENDING', 'UNDERWRITING', 'CLOSED']) ||
+             (fromStatus == 'KYC_PENDING' && toStatus in ['UNDERWRITING', 'CLOSED']) ||
+             (fromStatus == 'UNDERWRITING' && toStatus in ['APPROVED', 'KYC_PENDING', 'CLOSED']) ||
+             (fromStatus == 'APPROVED' && toStatus in ['DISBURSED', 'CLOSED']) ||
+             (fromStatus == 'DISBURSED' && toStatus in ['ACTIVE', 'CLOSED']) ||
+             (fromStatus == 'ACTIVE' && toStatus in ['ACTIVE', 'CLOSED', 'DEFAULTED']);
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidBorrowerProfile(data) {
+      return data.keys().hasAll([
+        'userId', 'fullName', 'email', 'emailVerified', 'otpVerified',
+        'employmentType', 'monthlyIncomeMinor', 'monthlyObligationsMinor',
+        'kycIdMasked', 'kycStatus', 'consentBureauPull', 'consentKfsTerms',
+        'consentPrivacyPolicy', 'currencyCode', 'themePreset',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'fullName', 'email', 'emailVerified', 'otpVerified',
+        'employmentType', 'monthlyIncomeMinor', 'monthlyObligationsMinor',
+        'kycIdMasked', 'kycStatus', 'consentBureauPull', 'consentKfsTerms',
+        'consentPrivacyPolicy', 'currencyCode', 'themePreset',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+      data.emailVerified is bool &&
+      data.otpVerified is bool &&
+      data.employmentType in ['SALARIED', 'SELF_EMPLOYED', 'BUSINESS_OWNER'] &&
+      data.monthlyIncomeMinor is int && data.monthlyIncomeMinor >= 0 && data.monthlyIncomeMinor <= 100000000000 &&
+      data.monthlyObligationsMinor is int && data.monthlyObligationsMinor >= 0 && data.monthlyObligationsMinor <= 100000000000 &&
+      data.kycIdMasked is string && data.kycIdMasked.size() <= 32 &&
+      data.kycStatus in ['NOT_STARTED', 'SUBMITTED', 'VERIFIED'] &&
+      data.consentBureauPull is bool &&
+      data.consentKfsTerms is bool &&
+      data.consentPrivacyPolicy is bool &&
+      isValidCurrency(data.currencyCode) &&
+      data.themePreset in ['EMERALD_SLATE', 'MIDNIGHT_TEAL', 'ROYAL_COBALT'] &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLoanApplication(data) {
+      return data.keys().hasAll([
+        'userId', 'productType', 'currencyCode', 'principalMinor',
+        'approvedPrincipalMinor', 'tenureMonths', 'annualRateBps', 'aprBps',
+        'processingFeeMinor', 'emiMinor', 'totalInterestMinor', 'totalPayableMinor',
+        'remainingPrincipalMinor', 'paidInstallmentsCount', 'status',
+        'underwritingScore', 'creditGrade', 'reasonCodes', 'statusHistory',
+        'installments', 'idempotencyKey', 'coolingOffHours',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'productType', 'currencyCode', 'principalMinor',
+        'approvedPrincipalMinor', 'tenureMonths', 'annualRateBps', 'aprBps',
+        'processingFeeMinor', 'emiMinor', 'totalInterestMinor', 'totalPayableMinor',
+        'remainingPrincipalMinor', 'paidInstallmentsCount', 'status',
+        'underwritingScore', 'creditGrade', 'reasonCodes', 'statusHistory',
+        'installments', 'idempotencyKey', 'coolingOffHours',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.productType in ['PERSONAL', 'MICRO_CREDIT', 'AUTO', 'BUSINESS'] &&
+      isValidCurrency(data.currencyCode) &&
+      data.principalMinor is int && data.principalMinor > 0 && data.principalMinor <= 50000000000 &&
+      data.approvedPrincipalMinor is int && data.approvedPrincipalMinor >= 0 && data.approvedPrincipalMinor <= 50000000000 &&
+      data.tenureMonths is int && data.tenureMonths >= 1 && data.tenureMonths <= 120 &&
+      data.annualRateBps is int && data.annualRateBps >= 100 && data.annualRateBps <= 6000 &&
+      data.aprBps is int && data.aprBps >= 100 && data.aprBps <= 7500 &&
+      data.processingFeeMinor is int && data.processingFeeMinor >= 0 && data.processingFeeMinor <= 5000000000 &&
+      data.emiMinor is int && data.emiMinor > 0 && data.emiMinor <= 50000000000 &&
+      data.totalInterestMinor is int && data.totalInterestMinor >= 0 && data.totalInterestMinor <= 100000000000 &&
+      data.totalPayableMinor is int && data.totalPayableMinor > 0 && data.totalPayableMinor <= 150000000000 &&
+      data.remainingPrincipalMinor is int && data.remainingPrincipalMinor >= 0 && data.remainingPrincipalMinor <= 50000000000 &&
+      data.paidInstallmentsCount is int && data.paidInstallmentsCount >= 0 && data.paidInstallmentsCount <= 120 &&
+      isValidLoanStatus(data.status) &&
+      data.underwritingScore is int && data.underwritingScore >= 0 && data.underwritingScore <= 900 &&
+      data.creditGrade in ['PENDING', 'A', 'B', 'C', 'D', 'DECLINED'] &&
+      data.reasonCodes is list && data.reasonCodes.size() <= 15 &&
+      (data.reasonCodes.size() == 0 || data.reasonCodes[0] is string) &&
+      data.statusHistory is list && data.statusHistory.size() <= 30 &&
+      (data.statusHistory.size() == 0 || data.statusHistory[0] is map) &&
+      data.installments is list && data.installments.size() <= 120 &&
+      (data.installments.size() == 0 || data.installments[0] is map) &&
+      data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 100 &&
+      data.idempotencyKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.coolingOffHours is int && data.coolingOffHours >= 0 && data.coolingOffHours <= 168 &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+        'userId', 'loanId', 'transactionGroupId', 'idempotencyKey',
+        'entryType', 'debitAccount', 'creditAccount', 'amountMinor',
+        'currencyCode', 'note', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'loanId', 'transactionGroupId', 'idempotencyKey',
+        'entryType', 'debitAccount', 'creditAccount', 'amountMinor',
+        'currencyCode', 'note', 'createdAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.loanId) &&
+      isValidId(data.transactionGroupId) &&
+      data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 100 &&
+      data.idempotencyKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.entryType in [
+        'DISBURSEMENT',
+        'PROCESSING_FEE',
+        'REPAYMENT_PRINCIPAL',
+        'REPAYMENT_INTEREST',
+        'COOLING_OFF_REVERSAL',
+        'PENALTY'
+      ] &&
+      data.debitAccount is string && data.debitAccount.size() >= 3 && data.debitAccount.size() <= 64 &&
+      data.creditAccount is string && data.creditAccount.size() >= 3 && data.creditAccount.size() <= 64 &&
+      data.amountMinor is int && data.amountMinor > 0 && data.amountMinor <= 150000000000 &&
+      isValidCurrency(data.currencyCode) &&
+      data.note is string && data.note.size() <= 240 &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidIdempotencyRecord(data) {
+      return data.keys().hasAll([
+        'userId', 'operationType', 'idempotencyKey', 'loanId',
+        'amountMinor', 'status', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'operationType', 'idempotencyKey', 'loanId',
+        'amountMinor', 'status', 'createdAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.operationType in ['APPLICATION', 'DISBURSEMENT', 'REPAYMENT', 'WEBHOOK', 'COOLING_OFF'] &&
+      data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 100 &&
+      data.idempotencyKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+      isValidId(data.loanId) &&
+      data.amountMinor is int && data.amountMinor >= 0 && data.amountMinor <= 150000000000 &&
+      data.status == 'PROCESSED' &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /borrower_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       isValidBorrowerProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidBorrowerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'fullName', 'email', 'emailVerified', 'otpVerified',
+                             'employmentType', 'monthlyIncomeMinor', 'monthlyObligationsMinor',
+                             'kycIdMasked', 'kycStatus', 'consentBureauPull',
+                             'consentKfsTerms', 'consentPrivacyPolicy',
+                             'currencyCode', 'themePreset', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    match /loan_applications/{loanId} {
+      allow get: if isSignedIn() && isValidId(loanId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(loanId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status in ['DRAFT', 'KYC_PENDING'] &&
+                       isValidLoanApplication(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(loanId) &&
+                       isValidLoanApplication(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().idempotencyKey == existing().idempotencyKey &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           existing().userId == request.auth.uid &&
+                           existing().status != 'CLOSED' &&
+                           existing().status != 'DEFAULTED' &&
+                           isValidLoanTransition(existing().status, incoming().status) && (
+                             // Action 1: Underwriting & Decisioning
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'approvedPrincipalMinor', 'annualRateBps', 'aprBps',
+                               'processingFeeMinor', 'emiMinor', 'totalInterestMinor',
+                               'totalPayableMinor', 'remainingPrincipalMinor',
+                               'underwritingScore', 'creditGrade', 'reasonCodes',
+                               'statusHistory', 'installments', 'updatedAt'
+                             ]) ||
+                             // Action 2: Disbursement & Activation
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'statusHistory', 'installments', 'updatedAt'
+                             ]) ||
+                             // Action 3: Repayment / Cooling-Off / Closure
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'remainingPrincipalMinor', 'paidInstallmentsCount',
+                               'statusHistory', 'installments', 'updatedAt'
+                             ])
+                           )
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    match /ledger_entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       isValidLedgerEntry(incoming()) &&
+                       (incoming().userId == request.auth.uid || isAdmin()) &&
+                       existsAfter(/databases/$(database)/documents/loan_applications/$(incoming().loanId));
+
+      allow update, delete: if false;
+    }
+
+    match /idempotency_keys/{keyDocId} {
+      allow get: if isSignedIn() && isValidId(keyDocId) && (
+        isAdmin() ||
+        (resource == null && keyDocId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && existing().userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(keyDocId) &&
+                       isValidIdempotencyRecord(incoming()) &&
+                       (incoming().userId == request.auth.uid || isAdmin());
+
+      allow update, delete: if false;
+    }
+  }
+}
