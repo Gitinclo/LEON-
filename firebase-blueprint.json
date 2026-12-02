@@ -69,6 +69,57 @@
           "enum": ["EMERALD_SLATE", "MIDNIGHT_TEAL", "ROYAL_COBALT"],
           "description": "Selected app visual theme preset."
         },
+        "dateOfBirth": {
+          "type": "string",
+          "description": "Borrower date of birth in YYYY-MM-DD format."
+        },
+        "idDocumentType": {
+          "type": "string",
+          "enum": ["PAN", "PASSPORT", "DRIVERS_LICENSE", "NATIONAL_ID"],
+          "description": "Type of government identity document verified."
+        },
+        "phoneMasked": {
+          "type": "string",
+          "description": "Masked borrower mobile phone number."
+        },
+        "addressLine1": {
+          "type": "string",
+          "description": "Primary street address line."
+        },
+        "addressLine2": {
+          "type": "string",
+          "description": "Optional apartment, suite, or landmark address line."
+        },
+        "city": {
+          "type": "string",
+          "description": "Residential city."
+        },
+        "stateProvince": {
+          "type": "string",
+          "description": "Residential state, province, or region."
+        },
+        "postalCode": {
+          "type": "string",
+          "description": "Residential postal / PIN / ZIP code."
+        },
+        "countryCode": {
+          "type": "string",
+          "enum": ["IN", "US", "GB", "DE", "SG", "OTHER"],
+          "description": "ISO-2 country code for borrower residence."
+        },
+        "residenceType": {
+          "type": "string",
+          "enum": ["OWNED", "RENTED", "FAMILY_OWNED", "COMPANY_PROVIDED"],
+          "description": "Borrower residential occupancy category."
+        },
+        "employerName": {
+          "type": "string",
+          "description": "Employer or registered business name."
+        },
+        "incomeProofDocuments": {
+          "type": "array",
+          "description": "Summary metadata entries of attached income proof documents."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -364,12 +415,73 @@
         "status",
         "createdAt"
       ]
+    },
+    "KycDocument": {
+      "title": "KycDocument",
+      "description": "Immutable income proof or KYC verification document artifact metadata with SHA-256 integrity hash persisted directly to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["PAYSLIP", "BANK_STATEMENT", "TAX_RETURN", "EMPLOYMENT_LETTER"],
+          "description": "Category of income proof document."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Sanitized original file name or statement label."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the document (e.g., application/pdf, image/jpeg, application/vnd.crestlend.reference)."
+        },
+        "fileSizeBytes": {
+          "type": "integer",
+          "description": "Document file size in bytes (up to 10 MB)."
+        },
+        "sha256Digest": {
+          "type": "string",
+          "description": "Hex-encoded SHA-256 integrity hash of the document payload or reference."
+        },
+        "referenceNumber": {
+          "type": "string",
+          "description": "Payroll period, bank statement period, or portal reference code."
+        },
+        "verifiedStatus": {
+          "type": "string",
+          "enum": ["ATTACHED", "VERIFIED"],
+          "description": "Verification status of the income proof document."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "docType",
+        "fileName",
+        "mimeType",
+        "fileSizeBytes",
+        "sha256Digest",
+        "referenceNumber",
+        "verifiedStatus",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/borrower_profiles/{userId}": {
       "schema": { "$ref": "#/entities/BorrowerProfile" },
-      "description": "Per-user borrower KYC profile, income metrics, and regulatory consents."
+      "description": "Per-user borrower KYC profile, identity details, residential address, income metrics, and regulatory consents."
+    },
+    "/kyc_documents/{docId}": {
+      "schema": { "$ref": "#/entities/KycDocument" },
+      "description": "Per-user income proof document records with SHA-256 integrity digests."
     },
     "/loan_applications/{loanId}": {
       "schema": { "$ref": "#/entities/LoanApplication" },

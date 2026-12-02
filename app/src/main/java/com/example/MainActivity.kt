@@ -146,6 +146,7 @@ private fun AuthenticatedCrestLendShell(
     val adminLoansState by viewModel.adminLoansState.collectAsStateWithLifecycle()
     val ledgerState by viewModel.ledgerState.collectAsStateWithLifecycle()
     val idempotencyState by viewModel.idempotencyRecordsState.collectAsStateWithLifecycle()
+    val kycDocumentsState by viewModel.kycDocumentsState.collectAsStateWithLifecycle()
     val calculatorState by viewModel.calculator.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
@@ -443,6 +444,7 @@ private fun AuthenticatedCrestLendShell(
                                 userEmail = viewModel.currentUserEmail,
                                 isAdmin = viewModel.isAdminUser,
                                 profileState = profileState,
+                                kycDocumentsState = kycDocumentsState,
                                 adminLoansState = adminLoansState,
                                 idempotencyState = idempotencyState,
                                 selectedTheme = selectedTheme,
@@ -450,7 +452,7 @@ private fun AuthenticatedCrestLendShell(
                                 biometricSecurity = biometricSecurity,
                                 biometricAvailability = biometricAvailability,
                                 busy = busy,
-                                onSaveKyc = viewModel::saveKycProfile,
+                                onSaveKyc = viewModel::saveKycOnboarding,
                                 onSelectThemePreview = viewModel::selectThemePreset,
                                 onToggleBiometricScreenLock = { enabled ->
                                     if (!enabled && biometricAvailability.canPromptNow) {

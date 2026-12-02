@@ -16,54 +16,43 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.BiometricAvailability
 import com.example.data.BiometricSecurityState
 import com.example.domain.BorrowerProfile
-import com.example.domain.CurrencyRegion
-import com.example.domain.EmploymentType
 import com.example.domain.FinancialMathEngine
 import com.example.domain.IdempotencyRecord
-import com.example.domain.KycStatus
+import com.example.domain.KycDocumentRecord
+import com.example.domain.KycOnboardingSubmission
 import com.example.domain.LoanApplication
 import com.example.domain.LoanStatus
 import com.example.domain.ThemePreset
 import com.example.ui.UiState
 import com.example.ui.components.BiometricSecuritySettingsCard
-import com.example.ui.components.KycStatusPill
+import com.example.ui.components.KycOnboardingWizard
 import com.example.ui.components.LoanStatusBadge
 
 @Composable
@@ -72,6 +61,7 @@ fun ProfileKycOpsScreen(
     userEmail: String,
     isAdmin: Boolean,
     profileState: UiState<BorrowerProfile?>,
+    kycDocumentsState: UiState<List<KycDocumentRecord>>,
     adminLoansState: UiState<List<LoanApplication>>,
     idempotencyState: UiState<List<IdempotencyRecord>>,
     selectedTheme: ThemePreset,
@@ -79,19 +69,7 @@ fun ProfileKycOpsScreen(
     biometricSecurity: BiometricSecurityState,
     biometricAvailability: BiometricAvailability,
     busy: Boolean,
-    onSaveKyc: (
-        fullName: String,
-        employmentType: EmploymentType,
-        monthlyIncomeMinor: Long,
-        monthlyObligationsMinor: Long,
-        kycIdMasked: String,
-        otpVerified: Boolean,
-        consentBureauPull: Boolean,
-        consentKfsTerms: Boolean,
-        consentPrivacyPolicy: Boolean,
-        currencyRegion: CurrencyRegion,
-        themePreset: ThemePreset
-    ) -> Unit,
+    onSaveKyc: (KycOnboardingSubmission) -> Unit,
     onSelectThemePreview: (ThemePreset) -> Unit,
     onToggleBiometricScreenLock: (Boolean) -> Unit,
     onToggleBiometricTransactionPrompt: (Boolean) -> Unit,
@@ -106,6 +84,7 @@ fun ProfileKycOpsScreen(
 ) {
     var activeSegment by rememberSaveable { mutableIntStateOf(0) } // 0 = KYC & Settings, 1 = Ops & Webhook Lab
     val profile = (profileState as? UiState.Success)?.data
+    val kycDocs = (kycDocumentsState as? UiState.Success)?.data.orEmpty()
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -139,6 +118,7 @@ fun ProfileKycOpsScreen(
                     userName = userName,
                     userEmail = userEmail,
                     profile = profile,
+                    persistedDocs = kycDocs,
                     selectedTheme = selectedTheme,
                     biometricSecurity = biometricSecurity,
                     biometricAvailability = biometricAvailability,
@@ -174,14 +154,12 @@ private fun KycAndSettingsContent(
     userName: String,
     userEmail: String,
     profile: BorrowerProfile?,
+    persistedDocs: List<KycDocumentRecord>,
     selectedTheme: ThemePreset,
     biometricSecurity: BiometricSecurityState,
     biometricAvailability: BiometricAvailability,
     busy: Boolean,
-    onSaveKyc: (
-        String, EmploymentType, Long, Long, String, Boolean,
-        Boolean, Boolean, Boolean, CurrencyRegion, ThemePreset
-    ) -> Unit,
+    onSaveKyc: (KycOnboardingSubmission) -> Unit,
     onSelectThemePreview: (ThemePreset) -> Unit,
     onToggleBiometricScreenLock: (Boolean) -> Unit,
     onToggleBiometricTransactionPrompt: (Boolean) -> Unit,
@@ -190,209 +168,21 @@ private fun KycAndSettingsContent(
     onRecheckBiometricHardware: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    var fullName by rememberSaveable { mutableStateOf(profile?.fullName?.ifBlank { userName } ?: userName) }
-    var employment by rememberSaveable { mutableStateOf(profile?.employmentEnum ?: EmploymentType.SALARIED) }
-    var currency by rememberSaveable { mutableStateOf(profile?.currencyRegion ?: CurrencyRegion.INR) }
-    var incomeMajor by rememberSaveable {
-        mutableStateOf(((profile?.monthlyIncomeMinor ?: CurrencyRegion.INR.defaultIncomeMinor) / 100L).toString())
-    }
-    var obligationsMajor by rememberSaveable {
-        mutableStateOf(((profile?.monthlyObligationsMinor ?: 1200000L) / 100L).toString())
-    }
-    var kycIdMasked by rememberSaveable { mutableStateOf(profile?.kycIdMasked?.ifBlank { "ABCDE1234F" } ?: "ABCDE1234F") }
-    var otpCode by rememberSaveable { mutableStateOf("") }
-    var otpVerified by rememberSaveable { mutableStateOf(profile?.otpVerified ?: false) }
-    var consentBureau by rememberSaveable { mutableStateOf(profile?.consentBureauPull ?: true) }
-    var consentKfs by rememberSaveable { mutableStateOf(profile?.consentKfsTerms ?: true) }
-    var consentPrivacy by rememberSaveable { mutableStateOf(profile?.consentPrivacyPolicy ?: true) }
-    var hydrated by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(profile) {
-        if (profile != null && !hydrated) {
-            hydrated = true
-            fullName = profile.fullName.ifBlank { userName }
-            employment = profile.employmentEnum
-            currency = profile.currencyRegion
-            incomeMajor = (profile.monthlyIncomeMinor / 100L).toString()
-            obligationsMajor = (profile.monthlyObligationsMinor / 100L).toString()
-            kycIdMasked = profile.kycIdMasked
-            otpVerified = profile.otpVerified
-            consentBureau = profile.consentBureauPull
-            consentKfs = profile.consentKfsTerms
-            consentPrivacy = profile.consentPrivacyPolicy
-        }
-    }
-
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Multi-Step KYC Onboarding Wizard
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Borrower Onboarding & KYC", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                userEmail.ifBlank { "Authenticated Google Session" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        KycStatusPill(status = profile?.kycStatusEnum ?: KycStatus.NOT_STARTED)
-                    }
-
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text("Legal Full Name") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("kyc_full_name_input")
-                    )
-
-                    Text("Employment Classification", style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        EmploymentType.entries.forEach { emp ->
-                            FilterChip(
-                                selected = emp == employment,
-                                onClick = { employment = emp },
-                                label = { Text(emp.label) },
-                                modifier = Modifier.testTag("emp_chip_${emp.code.lowercase()}")
-                            )
-                        }
-                    }
-
-                    Text("Preferred Currency & Disclosure", style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CurrencyRegion.entries.forEach { reg ->
-                            FilterChip(
-                                selected = reg == currency,
-                                onClick = {
-                                    currency = reg
-                                    incomeMajor = (reg.defaultIncomeMinor / 100L).toString()
-                                    obligationsMajor = ((reg.defaultIncomeMinor / 6L) / 100L).toString()
-                                },
-                                label = { Text("${reg.symbol} ${reg.code}") }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = incomeMajor,
-                            onValueChange = { incomeMajor = it },
-                            label = { Text("Monthly Income (${currency.symbol})") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("kyc_income_input")
-                        )
-                        OutlinedTextField(
-                            value = obligationsMajor,
-                            onValueChange = { obligationsMajor = it },
-                            label = { Text("Existing EMIs (${currency.symbol})") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("kyc_obligations_input")
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = kycIdMasked,
-                        onValueChange = { kycIdMasked = it.uppercase().take(20) },
-                        label = { Text("Government / Tax ID Reference (Masked)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("kyc_id_input")
-                    )
-
-                    // OTP / Email Verification Checkpoint
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                    Text("Identity OTP Verification", style = MaterialTheme.typography.labelMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = otpCode,
-                            onValueChange = { otpCode = it.filter(Char::isDigit).take(6) },
-                            label = { Text("Enter 6-digit OTP (Demo: 123456)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("kyc_otp_input")
-                        )
-                        FilledTonalButton(
-                            onClick = {
-                                if (otpCode.length == 6 || otpCode.isBlank()) {
-                                    otpCode = "123456"
-                                    otpVerified = true
-                                }
-                            },
-                            modifier = Modifier
-                                .height(54.dp)
-                                .testTag("kyc_verify_otp_button")
-                        ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text(if (otpVerified) "Verified" else "Verify")
-                        }
-                    }
-
-                    // Explicit Consent Records
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                    Text("Explicit Regulatory Consents", style = MaterialTheme.typography.labelMedium)
-                    ConsentCheckboxRow(
-                        checked = consentBureau,
-                        onCheckedChange = { consentBureau = it },
-                        label = "I consent to deterministic credit underwriting & DTI evaluation.",
-                        tag = "consent_bureau_checkbox"
-                    )
-                    ConsentCheckboxRow(
-                        checked = consentKfs,
-                        onCheckedChange = { consentKfs = it },
-                        label = "I acknowledge ${currency.disclosureTitle} & ${currency.coolingOffHours}h cooling-off terms.",
-                        tag = "consent_kfs_checkbox"
-                    )
-                    ConsentCheckboxRow(
-                        checked = consentPrivacy,
-                        onCheckedChange = { consentPrivacy = it },
-                        label = "I agree to minimal data privacy (zero SMS/contacts/storage access).",
-                        tag = "consent_privacy_checkbox"
-                    )
-                }
-            }
+            KycOnboardingWizard(
+                userName = userName,
+                userEmail = userEmail,
+                profile = profile,
+                persistedDocs = persistedDocs,
+                selectedTheme = selectedTheme,
+                busy = busy,
+                onSubmitOnboarding = onSaveKyc
+            )
         }
 
         // Biometric & Device Security Settings
@@ -438,39 +228,7 @@ private fun KycAndSettingsContent(
             }
         }
 
-        // Save KYC CTA + Sign Out
-        item {
-            Button(
-                onClick = {
-                    val incMinor = FinancialMathEngine.parseMajorInputToMinor(incomeMajor)
-                        ?: currency.defaultIncomeMinor
-                    val oblMinor = FinancialMathEngine.parseMajorInputToMinor(obligationsMajor) ?: 0L
-                    onSaveKyc(
-                        fullName,
-                        employment,
-                        incMinor,
-                        oblMinor,
-                        kycIdMasked,
-                        otpVerified,
-                        consentBureau,
-                        consentKfs,
-                        consentPrivacy,
-                        currency,
-                        selectedTheme
-                    )
-                },
-                enabled = !busy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("save_kyc_profile_button")
-            ) {
-                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Save KYC Profile & Consents")
-            }
-        }
-
+        // Sign Out
         item {
             OutlinedButton(
                 onClick = onSignOut,
@@ -484,31 +242,6 @@ private fun KycAndSettingsContent(
                 Text("Sign Out")
             }
         }
-    }
-}
-
-@Composable
-private fun ConsentCheckboxRow(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    label: String,
-    tag: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(tag)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 

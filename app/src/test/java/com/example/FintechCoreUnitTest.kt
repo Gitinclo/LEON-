@@ -6,19 +6,27 @@ import com.example.data.BiometricAvailability
 import com.example.data.BiometricSecurityState
 import com.example.data.BiometricSessionGuard
 import com.example.domain.BorrowerProfile
+import com.example.domain.CountryOption
 import com.example.domain.CreditGrade
 import com.example.domain.CurrencyRegion
 import com.example.domain.DoubleEntryLedgerEngine
 import com.example.domain.EmploymentType
 import com.example.domain.FinancialMathEngine
+import com.example.domain.IdDocumentType
 import com.example.domain.IllegalLoanStateTransitionException
+import com.example.domain.IncomeProofDocType
+import com.example.domain.KycAddressInput
+import com.example.domain.KycIdentityInput
+import com.example.domain.KycIncomeInput
 import com.example.domain.KycStatus
+import com.example.domain.KycValidationEngine
 import com.example.domain.LedgerEntry
 import com.example.domain.LoanApplication
 import com.example.domain.LoanProductType
 import com.example.domain.LoanStateMachine
 import com.example.domain.LoanStatus
 import com.example.domain.LoanStatusTrackingService
+import com.example.domain.ResidenceType
 import com.example.domain.UnderwritingEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -226,5 +234,111 @@ class FintechCoreUnitTest {
         val api26Auth = BiometricAuthManager.allowedAuthenticators(sdkInt = 26)
         assertEquals(BiometricManager.Authenticators.BIOMETRIC_WEAK, api26Auth)
         assertFalse(BiometricAuthManager.includesDeviceCredential(api26Auth))
+    }
+
+    @Test
+    fun `KYC validation engine enforces identity age, PAN format, postal codes, income bounds, and doc hashes`() {
+        // Underage & invalid PAN rejected
+        val invalidId = KycValidationEngine.validateIdentity(
+            input = KycIdentityInput(
+                fullName = "A",
+                dateOfBirth = "2015-05-10",
+                phoneInput = "12345",
+                idDocumentType = IdDocumentType.PAN,
+                idNumberInput = "BADPAN",
+                otpVerified = false
+            ),
+            nowYear = 2026,
+            nowMonth = 12,
+            nowDay = 2
+        )
+        assertFalse(invalidId.isValid)
+        assertTrue(invalidId.fullNameError != null)
+        assertTrue(invalidId.dateOfBirthError != null)
+        assertTrue(invalidId.phoneError != null)
+        assertTrue(invalidId.idNumberError != null)
+        assertTrue(invalidId.otpError != null)
+
+        // Valid identity passes & PII masking redacts middle chars
+        val validId = KycValidationEngine.validateIdentity(
+            input = KycIdentityInput(
+                fullName = "Aarav Sharma",
+                dateOfBirth = "1994-06-15",
+                phoneInput = "+919876543210",
+                idDocumentType = IdDocumentType.PAN,
+                idNumberInput = "ABCDE1234F",
+                otpVerified = true
+            ),
+            nowYear = 2026,
+            nowMonth = 12,
+            nowDay = 2
+        )
+        assertTrue(validId.isValid)
+        assertEquals("AB*****34F", KycValidationEngine.maskIdentityNumber("ABCDE1234F"))
+        assertEquals("+91 ••••••3210", KycValidationEngine.maskPhoneNumber("+919876543210"))
+
+        // Regional postal validation
+        val badPin = KycValidationEngine.validateAddress(
+            KycAddressInput(
+                addressLine1 = "42 MG Road",
+                addressLine2 = "",
+                city = "Bengaluru",
+                stateProvince = "Karnataka",
+                postalCode = "012345",
+                country = CountryOption.IN,
+                residenceType = ResidenceType.RENTED
+            )
+        )
+        assertFalse(badPin.isValid)
+        assertTrue(badPin.postalCodeError != null)
+
+        val goodPin = KycValidationEngine.validateAddress(
+            KycAddressInput(
+                addressLine1 = "42 MG Road, Indiranagar",
+                addressLine2 = "Apt 4B",
+                city = "Bengaluru",
+                stateProvince = "Karnataka",
+                postalCode = "560038",
+                country = CountryOption.IN,
+                residenceType = ResidenceType.RENTED
+            )
+        )
+        assertTrue(goodPin.isValid)
+
+        // Income proof requirement & SHA-256 hash generation
+        val noDocIncome = KycValidationEngine.validateIncome(
+            KycIncomeInput(
+                employmentType = EmploymentType.SALARIED,
+                employerName = "CrestTech Systems",
+                currency = CurrencyRegion.INR,
+                monthlyIncomeMajorText = "120000",
+                monthlyObligationsMajorText = "15000",
+                incomeProofDocuments = emptyList()
+            )
+        )
+        assertFalse(noDocIncome.isValid)
+        assertTrue(noDocIncome.documentsError != null)
+
+        val proofDoc = KycValidationEngine.buildReferenceIncomeDocument(
+            docType = IncomeProofDocType.PAYSLIP,
+            referenceNumber = "PAY-2026-11",
+            employerName = "CrestTech Systems"
+        )
+        assertEquals(64, proofDoc.sha256Digest.length)
+        assertTrue(KycValidationEngine.isValidDocumentMetadata(proofDoc))
+
+        val validIncome = KycValidationEngine.validateIncome(
+            KycIncomeInput(
+                employmentType = EmploymentType.SALARIED,
+                employerName = "CrestTech Systems",
+                currency = CurrencyRegion.INR,
+                monthlyIncomeMajorText = "120000",
+                monthlyObligationsMajorText = "15000",
+                incomeProofDocuments = listOf(proofDoc)
+            )
+        )
+        assertTrue(validIncome.isValid)
+        assertEquals(12_000_000L, validIncome.parsedIncomeMinor)
+        assertEquals(1_500_000L, validIncome.parsedObligationsMinor)
     }
 }

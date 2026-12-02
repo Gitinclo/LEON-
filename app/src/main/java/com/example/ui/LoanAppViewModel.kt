@@ -13,6 +13,8 @@ import com.example.domain.EmploymentType
 import com.example.domain.FinancialMathEngine
 import com.example.domain.IdempotencyOperationType
 import com.example.domain.IdempotencyRecord
+import com.example.domain.KycDocumentRecord
+import com.example.domain.KycOnboardingSubmission
 import com.example.domain.KycStatus
 import com.example.domain.LedgerEntry
 import com.example.domain.LoanApplication
@@ -138,6 +140,20 @@ class LoanAppViewModel(
             val root = unwrapFirestoreOrThrowCancellation(error)
             Log.w(TAG, "Idempotency observation failed", root)
             emit(UiState.Error(root.message ?: "Failed to load idempotency keys"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val kycDocumentsState: StateFlow<UiState<List<KycDocumentRecord>>> = repository
+        .observeUserKycDocuments(currentUserId)
+        .map<List<KycDocumentRecord>, UiState<List<KycDocumentRecord>>> { UiState.Success(it) }
+        .catch { error ->
+            val root = unwrapFirestoreOrThrowCancellation(error)
+            Log.w(TAG, "KYC documents observation failed", root)
+            emit(UiState.Error(root.message ?: "Failed to load income proof documents"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -304,66 +320,57 @@ class LoanAppViewModel(
         }
     }
 
-    // --- KYC & BORROWER PROFILE ---
+    // --- MULTI-STEP KYC & BORROWER PROFILE ---
 
-    fun saveKycProfile(
-        fullName: String,
-        employmentType: EmploymentType,
-        monthlyIncomeMinor: Long,
-        monthlyObligationsMinor: Long,
-        kycIdMasked: String,
-        otpVerified: Boolean,
-        consentBureauPull: Boolean,
-        consentKfsTerms: Boolean,
-        consentPrivacyPolicy: Boolean,
-        currencyRegion: CurrencyRegion,
-        themePreset: ThemePreset
-    ) {
+    fun saveKycOnboarding(submission: KycOnboardingSubmission) {
         viewModelScope.launch {
             _busy.value = true
             val existing = (profileState.value as? UiState.Success)?.data
+            val addressReady = submission.addressLine1.isNotBlank() &&
+                submission.city.isNotBlank() &&
+                submission.stateProvince.isNotBlank() &&
+                submission.postalCode.isNotBlank()
+            val hasProofDocs = submission.incomeProofDocuments.isNotEmpty()
+
             val kycStatus = when {
-                otpVerified &&
-                    kycIdMasked.trim().length >= 4 &&
-                    monthlyIncomeMinor > 0L &&
-                    consentBureauPull &&
-                    consentKfsTerms &&
-                    consentPrivacyPolicy -> KycStatus.VERIFIED
-                kycIdMasked.trim().isNotEmpty() -> KycStatus.SUBMITTED
+                submission.otpVerified &&
+                    submission.kycIdMasked.trim().length >= 4 &&
+                    submission.dateOfBirth.isNotBlank() &&
+                    addressReady &&
+                    submission.monthlyIncomeMinor > 0L &&
+                    hasProofDocs &&
+                    submission.consentBureauPull &&
+                    submission.consentKfsTerms &&
+                    submission.consentPrivacyPolicy -> KycStatus.VERIFIED
+                submission.kycIdMasked.trim().isNotEmpty() -> KycStatus.SUBMITTED
                 else -> KycStatus.NOT_STARTED
             }
 
             val result = repository.saveBorrowerProfile(
                 existingProfile = existing,
-                fullName = fullName.ifBlank { currentUserName.ifBlank { "CrestLend Borrower" } },
+                submission = submission.copy(
+                    fullName = submission.fullName.ifBlank {
+                        currentUserName.ifBlank { "CrestLend Borrower" }
+                    }
+                ),
                 email = currentUserEmail,
                 emailVerified = true,
-                otpVerified = otpVerified,
-                employmentType = employmentType,
-                monthlyIncomeMinor = monthlyIncomeMinor,
-                monthlyObligationsMinor = monthlyObligationsMinor,
-                kycIdMasked = kycIdMasked,
-                kycStatus = kycStatus,
-                consentBureauPull = consentBureauPull,
-                consentKfsTerms = consentKfsTerms,
-                consentPrivacyPolicy = consentPrivacyPolicy,
-                currencyRegion = currencyRegion,
-                themePreset = themePreset
+                kycStatus = kycStatus
             )
             _busy.value = false
             result.onSuccess {
-                _selectedTheme.value = themePreset
-                selectCurrency(currencyRegion)
+                _selectedTheme.value = submission.themePreset
+                selectCurrency(submission.currencyRegion)
                 _banner.value = ActionBanner(
                     message = if (kycStatus == KycStatus.VERIFIED) {
-                        "KYC Verified & regulatory consents recorded in Firestore."
+                        "KYC Verified! Identity, address & ${submission.incomeProofDocuments.size} income proof doc(s) persisted to Firestore."
                     } else {
-                        "Borrower profile saved (KYC status: ${kycStatus.label})."
+                        "KYC profile saved to Firestore (Status: ${kycStatus.label})."
                     }
                 )
             }.onFailure { err ->
                 _banner.value = ActionBanner(
-                    message = err.message ?: "Failed to save borrower profile",
+                    message = err.message ?: "Failed to persist KYC onboarding profile",
                     isError = true
                 )
             }

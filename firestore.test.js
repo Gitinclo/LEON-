@@ -35,6 +35,30 @@ function validProfile(uid, ts) {
     consentPrivacyPolicy: true,
     currencyCode: "INR",
     themePreset: "EMERALD_SLATE",
+    dateOfBirth: "1994-06-15",
+    idDocumentType: "PAN",
+    phoneMasked: "+91 ••••••4321",
+    addressLine1: "42 MG Road, Indiranagar",
+    addressLine2: "Apt 4B",
+    city: "Bengaluru",
+    stateProvince: "Karnataka",
+    postalCode: "560038",
+    countryCode: "IN",
+    residenceType: "RENTED",
+    employerName: "CrestTech Systems Pvt Ltd",
+    incomeProofDocuments: [
+      {
+        docId: "KYC_DOC_001",
+        docType: "PAYSLIP",
+        fileName: "nov_2026_payslip.pdf",
+        mimeType: "application/pdf",
+        fileSizeBytes: 245120,
+        sha256Digest: "a".repeat(64),
+        referenceNumber: "PAY-2026-11",
+        verifiedStatus: "ATTACHED",
+        uploadedAtEpochMs: Date.now() - 2000,
+      },
+    ],
     createdAt: ts,
     updatedAt: ts,
   };
@@ -342,4 +366,57 @@ test("Admin email spoofing test: unverified admin email is rejected; verified ad
     .firestore();
   await assertSucceeds(verifiedAdminDb.collection("loan_applications").doc("loan_admin_test").get());
   await assertSucceeds(verifiedAdminDb.collection("loan_applications").get());
+});
+
+test("KYC income proof documents: owner create/list/delete succeed; update, bad hash, and cross-user fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 3000);
+
+  const validDoc = {
+    userId: ALICE_UID,
+    docType: "PAYSLIP",
+    fileName: "nov_2026_payslip.pdf",
+    mimeType: "application/pdf",
+    fileSizeBytes: 245120,
+    sha256Digest: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    referenceNumber: "PAY-2026-11",
+    verifiedStatus: "ATTACHED",
+    createdAt: ts,
+  };
+
+  // Valid create and scoped list succeed
+  await assertSucceeds(aliceDb.collection("kyc_documents").doc("KYC_DOC_1").set(validDoc));
+  await assertSucceeds(aliceDb.collection("kyc_documents").where("userId", "==", ALICE_UID).get());
+
+  // Unfiltered list fails for non-admin
+  await assertFails(aliceDb.collection("kyc_documents").get());
+
+  // Invalid SHA-256 hash rejected
+  await assertFails(
+    aliceDb.collection("kyc_documents").doc("KYC_DOC_BAD").set({
+      ...validDoc,
+      sha256Digest: "not_a_valid_sha256",
+    })
+  );
+
+  // Oversized file (>10 MB) rejected
+  await assertFails(
+    aliceDb.collection("kyc_documents").doc("KYC_DOC_BIG").set({
+      ...validDoc,
+      fileSizeBytes: 15 * 1024 * 1024,
+    })
+  );
+
+  // Immutable once written (update fails)
+  await assertFails(
+    aliceDb.collection("kyc_documents").doc("KYC_DOC_1").update({ verifiedStatus: "VERIFIED" })
+  );
+
+  // Cross-user read & delete rejected
+  await assertFails(bobDb.collection("kyc_documents").doc("KYC_DOC_1").get());
+  await assertFails(bobDb.collection("kyc_documents").doc("KYC_DOC_1").delete());
+
+  // Owner delete succeeds
+  await assertSucceeds(aliceDb.collection("kyc_documents").doc("KYC_DOC_1").delete());
 });

@@ -25,15 +25,18 @@
 │       │   │   │   ├── FinancialMathEngine.kt             # Integer minor-unit Long & BigDecimal EMI/APR engine
 │       │   │   │   ├── LoanStateMachine.kt                # 8-state transition guard & status tracking service
 │       │   │   │   ├── UnderwritingEngine.kt              # Deterministic credit scoring & DTI policy rules
+│       │   │   │   ├── KycValidationEngine.kt             # Multi-step KYC identity, address, income & PII masking validator
 │       │   │   │   └── DoubleEntryLedgerEngine.kt         # Balanced debit/credit journal builder & auditor
 │       │   │   ├── data/
 │       │   │   │   ├── AuthManager.kt                     # Credential Manager Google Sign-In & NonCancellable sign-out
 │       │   │   │   ├── BiometricAuthManager.kt            # Android BiometricPrompt, API-safe authenticators & session guard
+│       │   │   │   ├── KycDocumentInspector.kt            # Zero-permission SAF/Photo Picker SHA-256 document inspector
 │       │   │   │   ├── FirestoreErrorHandler.kt           # Structured JSON Firestore error logger
 │       │   │   │   └── FirestoreLoanRepository.kt         # Scoped listeners, atomic batches, idempotency guards
 │       │   │   └── ui/
 │       │   │       ├── LoanAppViewModel.kt                # StateFlow MVVM with biometric session state & Flow error unwrapping
 │       │   │       ├── components/BiometricGateOverlay.kt # BiometricProtectedSection shield & security settings card
+│       │   │       ├── components/KycOnboardingWizard.kt  # 4-step KYC form (Identity, Address, Income Proofs, Review)
 │       │   │       ├── components/LoanComponents.kt       # Status chips, 8-state stepper, KFS card, schedule rows
 │       │   │       ├── screens/AuthScreen.kt              # Branded Google Sign-In screen
 │       │   │       ├── screens/DashboardScreen.kt         # Portfolio hero, live status lookup, loan overview

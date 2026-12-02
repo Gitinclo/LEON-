@@ -10,7 +10,10 @@ import com.example.domain.EmploymentType
 import com.example.domain.FinancialMathEngine
 import com.example.domain.IdempotencyOperationType
 import com.example.domain.IdempotencyRecord
+import com.example.domain.KycDocumentRecord
+import com.example.domain.KycOnboardingSubmission
 import com.example.domain.KycStatus
+import com.example.domain.KycValidationEngine
 import com.example.domain.LedgerEntry
 import com.example.domain.LoanApplication
 import com.example.domain.LoanProductType
@@ -155,6 +158,23 @@ class FirestoreLoanRepository(
         )
     }
 
+    fun observeUserKycDocuments(userId: String): Flow<List<KycDocumentRecord>> = flow {
+        require(userId.isNotBlank()) { "userId must not be blank" }
+        emitAll(
+            db.collection(COL_KYC_DOCUMENTS)
+                .whereEqualTo("userId", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(KycDocumentRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, OperationType.LIST, COL_KYC_DOCUMENTS, userId)
+                    throw error
+                }
+        )
+    }
+
     private fun logStreamErrorIfActive(
         error: Throwable,
         op: OperationType,
@@ -175,75 +195,113 @@ class FirestoreLoanRepository(
 
     suspend fun saveBorrowerProfile(
         existingProfile: BorrowerProfile?,
-        fullName: String,
+        submission: KycOnboardingSubmission,
         email: String,
         emailVerified: Boolean,
-        otpVerified: Boolean,
-        employmentType: EmploymentType,
-        monthlyIncomeMinor: Long,
-        monthlyObligationsMinor: Long,
-        kycIdMasked: String,
-        kycStatus: KycStatus,
-        consentBureauPull: Boolean,
-        consentKfsTerms: Boolean,
-        consentPrivacyPolicy: Boolean,
-        currencyRegion: CurrencyRegion,
-        themePreset: ThemePreset
+        kycStatus: KycStatus
     ): Result<Unit> {
         var docPath = COL_PROFILES
         return try {
             val uid = requireUserId()
-            val cleanName = fullName.trim().take(100)
+            val cleanName = submission.fullName.trim().take(100)
             val cleanEmail = email.trim().take(120).ifBlank { "borrower@crestlend.app" }
-            val cleanKycId = kycIdMasked.trim().take(32)
+            val cleanKycId = KycValidationEngine.maskIdentityNumber(submission.kycIdMasked)
+            val cleanPhone = KycValidationEngine.maskPhoneNumber(submission.phoneMasked)
+            val cleanDob = submission.dateOfBirth.trim()
+            val cleanAddress1 = submission.addressLine1.trim().take(120)
+            val cleanAddress2 = submission.addressLine2.trim().take(120)
+            val cleanCity = submission.city.trim().take(60)
+            val cleanState = submission.stateProvince.trim().take(60)
+            val cleanPostal = submission.postalCode.trim().uppercase().take(16)
+            val cleanEmployer = submission.employerName.trim().take(80)
+            val cleanDocs = submission.incomeProofDocuments
+                .filter { KycValidationEngine.isValidDocumentMetadata(it) }
+                .take(KycValidationEngine.MAX_DOCUMENTS_COUNT)
+
             require(cleanName.length >= 2) { "Full name must be at least 2 characters." }
-            require(monthlyIncomeMinor in 0L..100_000_000_000L) { "Monthly income out of valid bounds." }
-            require(monthlyObligationsMinor in 0L..100_000_000_000L) { "Monthly obligations out of valid bounds." }
+            require(submission.monthlyIncomeMinor in 0L..100_000_000_000L) { "Monthly income out of valid bounds." }
+            require(submission.monthlyObligationsMinor in 0L..100_000_000_000L) { "Monthly obligations out of valid bounds." }
 
-            val docRef = db.collection(COL_PROFILES).document(uid)
-            docPath = docRef.path
+            val profileRef = db.collection(COL_PROFILES).document(uid)
+            docPath = profileRef.path
 
+            val sharedFields = mapOf(
+                "fullName" to cleanName,
+                "email" to cleanEmail,
+                "emailVerified" to emailVerified,
+                "otpVerified" to submission.otpVerified,
+                "employmentType" to submission.employmentType.code,
+                "monthlyIncomeMinor" to submission.monthlyIncomeMinor,
+                "monthlyObligationsMinor" to submission.monthlyObligationsMinor,
+                "kycIdMasked" to cleanKycId,
+                "kycStatus" to kycStatus.code,
+                "consentBureauPull" to submission.consentBureauPull,
+                "consentKfsTerms" to submission.consentKfsTerms,
+                "consentPrivacyPolicy" to submission.consentPrivacyPolicy,
+                "currencyCode" to submission.currencyRegion.code,
+                "themePreset" to submission.themePreset.code,
+                "dateOfBirth" to cleanDob,
+                "idDocumentType" to submission.idDocumentType.code,
+                "phoneMasked" to cleanPhone,
+                "addressLine1" to cleanAddress1,
+                "addressLine2" to cleanAddress2,
+                "city" to cleanCity,
+                "stateProvince" to cleanState,
+                "postalCode" to cleanPostal,
+                "countryCode" to submission.country.code,
+                "residenceType" to submission.residenceType.code,
+                "employerName" to cleanEmployer,
+                "incomeProofDocuments" to cleanDocs.map { it.toMap() },
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = db.batch()
             if (existingProfile == null) {
-                val payload = mapOf(
-                    "userId" to uid,
-                    "fullName" to cleanName,
-                    "email" to cleanEmail,
-                    "emailVerified" to emailVerified,
-                    "otpVerified" to otpVerified,
-                    "employmentType" to employmentType.code,
-                    "monthlyIncomeMinor" to monthlyIncomeMinor,
-                    "monthlyObligationsMinor" to monthlyObligationsMinor,
-                    "kycIdMasked" to cleanKycId,
-                    "kycStatus" to kycStatus.code,
-                    "consentBureauPull" to consentBureauPull,
-                    "consentKfsTerms" to consentKfsTerms,
-                    "consentPrivacyPolicy" to consentPrivacyPolicy,
-                    "currencyCode" to currencyRegion.code,
-                    "themePreset" to themePreset.code,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                batch.set(
+                    profileRef,
+                    sharedFields + mapOf(
+                        "userId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
                 )
-                docRef.set(payload).await()
             } else {
-                val updates = mapOf(
-                    "fullName" to cleanName,
-                    "email" to cleanEmail,
-                    "emailVerified" to emailVerified,
-                    "otpVerified" to otpVerified,
-                    "employmentType" to employmentType.code,
-                    "monthlyIncomeMinor" to monthlyIncomeMinor,
-                    "monthlyObligationsMinor" to monthlyObligationsMinor,
-                    "kycIdMasked" to cleanKycId,
-                    "kycStatus" to kycStatus.code,
-                    "consentBureauPull" to consentBureauPull,
-                    "consentKfsTerms" to consentKfsTerms,
-                    "consentPrivacyPolicy" to consentPrivacyPolicy,
-                    "currencyCode" to currencyRegion.code,
-                    "themePreset" to themePreset.code,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.update(updates).await()
+                batch.update(profileRef, sharedFields)
             }
+
+            // Persist new income proof documents atomically into /kyc_documents/{docId}
+            val existingDocIds = existingProfile?.incomeProofDocuments?.map { it.docId }?.toSet().orEmpty()
+            val incomingDocIds = cleanDocs.map { it.docId }.toSet()
+
+            cleanDocs.forEach { doc ->
+                if (doc.docId !in existingDocIds) {
+                    val safeDocId = sanitizeKey(doc.docId)
+                    val kycDocRef = db.collection(COL_KYC_DOCUMENTS).document(safeDocId)
+                    docPath = kycDocRef.path
+                    batch.set(
+                        kycDocRef,
+                        mapOf(
+                            "userId" to uid,
+                            "docType" to doc.docTypeEnum.code,
+                            "fileName" to doc.fileName.trim().take(140),
+                            "mimeType" to doc.mimeType.trim().take(80),
+                            "fileSizeBytes" to doc.fileSizeBytes.coerceIn(0L, KycValidationEngine.MAX_DOCUMENT_BYTES),
+                            "sha256Digest" to doc.sha256Digest.lowercase(),
+                            "referenceNumber" to doc.referenceNumber.trim().take(64),
+                            "verifiedStatus" to if (doc.verifiedStatus == "VERIFIED") "VERIFIED" else "ATTACHED",
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+
+            // Delete any previously stored documents that the borrower removed in the wizard
+            (existingDocIds - incomingDocIds).forEach { removedId ->
+                if (removedId.isNotBlank()) {
+                    batch.delete(db.collection(COL_KYC_DOCUMENTS).document(sanitizeKey(removedId)))
+                }
+            }
+
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -869,6 +927,7 @@ class FirestoreLoanRepository(
 
     companion object {
         const val COL_PROFILES = "borrower_profiles"
+        const val COL_KYC_DOCUMENTS = "kyc_documents"
         const val COL_LOANS = "loan_applications"
         const val COL_LEDGER = "ledger_entries"
         const val COL_IDEMPOTENCY = "idempotency_keys"

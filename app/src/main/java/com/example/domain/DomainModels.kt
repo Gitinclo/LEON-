@@ -229,6 +229,61 @@ enum class KycStatus(val code: String, val label: String) {
     }
 }
 
+enum class IdDocumentType(
+    val code: String,
+    val label: String,
+    val formatHint: String,
+    val example: String
+) {
+    PAN("PAN", "PAN Card", "10 chars (e.g., ABCDE1234F)", "ABCDE1234F"),
+    PASSPORT("PASSPORT", "Passport", "6–12 alphanumeric chars", "Z1234567"),
+    DRIVERS_LICENSE("DRIVERS_LICENSE", "Driver's License", "6–20 letters, digits, or hyphens", "DL-0420210012345"),
+    NATIONAL_ID("NATIONAL_ID", "National / Tax ID", "6–20 letters, digits, or hyphens", "NID-8841209");
+
+    companion object {
+        fun fromCode(raw: String?): IdDocumentType =
+            entries.firstOrNull { it.code == raw } ?: PAN
+    }
+}
+
+enum class ResidenceType(val code: String, val label: String) {
+    OWNED("OWNED", "Owned"),
+    RENTED("RENTED", "Rented"),
+    FAMILY_OWNED("FAMILY_OWNED", "Family"),
+    COMPANY_PROVIDED("COMPANY_PROVIDED", "Company");
+
+    companion object {
+        fun fromCode(raw: String?): ResidenceType =
+            entries.firstOrNull { it.code == raw } ?: RENTED
+    }
+}
+
+enum class CountryOption(val code: String, val label: String, val postalLabel: String) {
+    IN("IN", "India", "PIN Code (6 digits)"),
+    US("US", "United States", "ZIP Code (5 digits)"),
+    GB("GB", "United Kingdom", "Postcode"),
+    DE("DE", "Germany", "PLZ Postal Code"),
+    SG("SG", "Singapore", "Postal Code (6 digits)"),
+    OTHER("OTHER", "Other", "Postal Code");
+
+    companion object {
+        fun fromCode(raw: String?): CountryOption =
+            entries.firstOrNull { it.code == raw } ?: IN
+    }
+}
+
+enum class IncomeProofDocType(val code: String, val label: String) {
+    PAYSLIP("PAYSLIP", "Salary Payslip"),
+    BANK_STATEMENT("BANK_STATEMENT", "Bank Statement"),
+    TAX_RETURN("TAX_RETURN", "Tax Return / ITR"),
+    EMPLOYMENT_LETTER("EMPLOYMENT_LETTER", "Employment Letter");
+
+    companion object {
+        fun fromCode(raw: String?): IncomeProofDocType =
+            entries.firstOrNull { it.code == raw } ?: PAYSLIP
+    }
+}
+
 enum class CreditGrade(val code: String, val label: String) {
     PENDING("PENDING", "Pending"),
     A("A", "Grade A · Prime"),
@@ -283,6 +338,51 @@ enum class IdempotencyOperationType(val code: String) {
 
 @Keep
 @IgnoreExtraProperties
+data class IncomeProofDocument(
+    val docId: String = "",
+    val docType: String = IncomeProofDocType.PAYSLIP.code,
+    val fileName: String = "",
+    val mimeType: String = "application/pdf",
+    val fileSizeBytes: Long = 0L,
+    val sha256Digest: String = "",
+    val referenceNumber: String = "",
+    val verifiedStatus: String = "ATTACHED",
+    val uploadedAtEpochMs: Long = 0L
+) {
+    val docTypeEnum: IncomeProofDocType get() = IncomeProofDocType.fromCode(docType)
+
+    fun toMap(): Map<String, Any> = mapOf(
+        "docId" to docId,
+        "docType" to docType,
+        "fileName" to fileName,
+        "mimeType" to mimeType,
+        "fileSizeBytes" to fileSizeBytes,
+        "sha256Digest" to sha256Digest,
+        "referenceNumber" to referenceNumber,
+        "verifiedStatus" to verifiedStatus,
+        "uploadedAtEpochMs" to uploadedAtEpochMs
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class KycDocumentRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val docType: String = IncomeProofDocType.PAYSLIP.code,
+    val fileName: String = "",
+    val mimeType: String = "application/pdf",
+    val fileSizeBytes: Long = 0L,
+    val sha256Digest: String = "",
+    val referenceNumber: String = "",
+    val verifiedStatus: String = "ATTACHED",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    val docTypeEnum: IncomeProofDocType get() = IncomeProofDocType.fromCode(docType)
+}
+
+@Keep
+@IgnoreExtraProperties
 data class BorrowerProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
@@ -300,6 +400,18 @@ data class BorrowerProfile(
     val consentPrivacyPolicy: Boolean = false,
     val currencyCode: String = CurrencyRegion.INR.code,
     val themePreset: String = ThemePreset.EMERALD_SLATE.code,
+    val dateOfBirth: String = "",
+    val idDocumentType: String = IdDocumentType.PAN.code,
+    val phoneMasked: String = "",
+    val addressLine1: String = "",
+    val addressLine2: String = "",
+    val city: String = "",
+    val stateProvince: String = "",
+    val postalCode: String = "",
+    val countryCode: String = CountryOption.IN.code,
+    val residenceType: String = ResidenceType.RENTED.code,
+    val employerName: String = "",
+    val incomeProofDocuments: List<IncomeProofDocument> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -307,7 +419,13 @@ data class BorrowerProfile(
     val employmentEnum: EmploymentType get() = EmploymentType.fromCode(employmentType)
     val kycStatusEnum: KycStatus get() = KycStatus.fromCode(kycStatus)
     val themePresetEnum: ThemePreset get() = ThemePreset.fromCode(themePreset)
+    val idDocumentTypeEnum: IdDocumentType get() = IdDocumentType.fromCode(idDocumentType)
+    val countryOptionEnum: CountryOption get() = CountryOption.fromCode(countryCode)
+    val residenceTypeEnum: ResidenceType get() = ResidenceType.fromCode(residenceType)
     val allConsentsGranted: Boolean get() = consentBureauPull && consentKfsTerms && consentPrivacyPolicy
+    val isAddressComplete: Boolean
+        get() = addressLine1.isNotBlank() && city.isNotBlank() && stateProvince.isNotBlank() && postalCode.isNotBlank()
+    val hasIncomeProof: Boolean get() = incomeProofDocuments.isNotEmpty()
 }
 
 @Keep
