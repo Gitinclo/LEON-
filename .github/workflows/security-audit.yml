@@ -1,0 +1,50 @@
+name: Fintech Security & Policy Guardrails
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  static-fintech-security-audit:
+    name: Secret, Auth, Permission & Crypto Hygiene Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify no prohibited Firebase auth or deprecated crypto libraries
+        run: |
+          if grep -rnE "signInAnonymously|signInWithEmailAndPassword|EncryptedSharedPreferences|EncryptedFile|androidx\.security\.crypto" app/src/main; then
+            echo "ERROR: Prohibited auth method or deprecated Android crypto library detected."
+            exit 1
+          fi
+
+      - name: Verify no broad storage permissions in AndroidManifest.xml
+        run: |
+          if grep -nE "READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO" app/src/main/AndroidManifest.xml; then
+            echo "ERROR: Prohibited broad storage permission detected. Use Android Photo Picker / SAF."
+            exit 1
+          fi
+
+      - name: Verify no hardcoded API keys or live .env committed
+        run: |
+          if [ -f .env ] || [ -f local.properties ]; then
+            echo "ERROR: .env or local.properties must never be committed."
+            exit 1
+          fi
+          if grep -rnE "AIza[0-9A-Za-z_-]{35}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{36}" app/src/main docs .github; then
+            echo "ERROR: Potential hardcoded secret pattern detected."
+            exit 1
+          fi
+
+      - name: Verify named Firestore database usage (no parameterless FirebaseFirestore.getInstance())
+        run: |
+          if grep -rnE "FirebaseFirestore\.getInstance\(\)|Firebase\.firestore\b" app/src/main; then
+            echo "ERROR: Parameterless Firestore access detected. Use named database ID."
+            exit 1
+          fi

@@ -26,10 +26,12 @@
 │       │   │   │   ├── LoanStateMachine.kt                # 8-state transition guard & status tracking service
 │       │   │   │   ├── UnderwritingEngine.kt              # Deterministic credit scoring & DTI policy rules
 │       │   │   │   ├── KycValidationEngine.kt             # Multi-step KYC identity, address, income & PII masking validator
-│       │   │   │   └── DoubleEntryLedgerEngine.kt         # Balanced debit/credit journal builder & auditor
+│       │   │   │   ├── DoubleEntryLedgerEngine.kt         # Balanced debit/credit journal builder & auditor
+│       │   │   │   └── EnvelopeCryptoEngine.kt            # 2026 AES-256-GCM Envelope v1 + RFC 5869 HKDF-SHA256 + AAD
 │       │   │   ├── data/
 │       │   │   │   ├── AuthManager.kt                     # Credential Manager Google Sign-In & NonCancellable sign-out
 │       │   │   │   ├── BiometricAuthManager.kt            # Android BiometricPrompt, API-safe authenticators & session guard
+│       │   │   │   ├── AndroidKeystoreKeyProvider.kt      # Hardware-backed AndroidKeyStore (StrongBox) KEK wrapper
 │       │   │   │   ├── KycDocumentInspector.kt            # Zero-permission SAF/Photo Picker SHA-256 document inspector
 │       │   │   │   ├── FirestoreErrorHandler.kt           # Structured JSON Firestore error logger
 │       │   │   │   └── FirestoreLoanRepository.kt         # Scoped listeners, atomic batches, idempotency guards
@@ -51,8 +53,35 @@
 │       │       └── values/{strings,themes,firebase_applet_config}.xml
 │       └── test/java/com/example/
 │           ├── FintechCoreUnitTest.kt                     # Minor-unit EMI, state transitions, underwriting & ledger tests
+│           ├── EnvelopeCryptoEngineTest.kt                # RFC 5869 HKDF, AES-256-GCM wire layout, AAD & rotation tests
 │           ├── ExampleRobolectricTest.kt                  # Robolectric Compose CUJ tests for calculator & resources
 │           └── ExampleUnitTest.kt                         # Baseline JVM unit test
+├── docs/                                                  # Enterprise fintech documentation pillars (see DOCUMENTATION_INDEX.md)
+│   ├── DOCUMENTATION_INDEX.md                             # Master topic map for all lending, security, ops & QA docs
+│   ├── lending/                                           # Underwriting, amortization/fees, KYC/AML, bureau & servicing specs
+│   ├── architecture/                                      # State machine, domain model, concurrency & tech debt specs
+│   ├── security/                                          # 2026 Cryptography/E2EE spec, threat model, RBAC & audit/retention
+│   ├── operations/                                        # Runbooks, incident response, DR/SLOs & release rollout guides
+│   ├── qa/                                                # Test strategy, math invariants, API 24-36 matrix & UAT checklist
+│   ├── legal/                                             # Regulatory compliance, GDPR/CCPA, Play Policy & subprocessors
+│   ├── adr/                                               # Architecture Decision Records (ADR-0001 & template)
+│   └── rfcs/                                              # Engineering RFC template
+├── .github/                                               # Filtered fintech issue/PR templates & CI/security workflows
+│   ├── ISSUE_TEMPLATE/                                    # Bug, feature, security, incident, perf, tech debt, docs & release
+│   ├── PULL_REQUEST_TEMPLATE/                             # Architecture, breaking-change & hotfix PR checklists
+│   └── workflows/                                         # android-ci.yml, firestore-rules-ci.yml, security-audit.yml
+├── ARCHITECTURE.md                                        # Root system architecture overview
+├── LOCAL_DEVELOPMENT.md                                   # Local JDK/Gradle/Firestore emulator setup guide
+├── CONTRIBUTING.md                                        # Fintech coding standards & PR verification rules
+├── CHANGELOG.md                                           # Semantic release changelog
+├── SECURITY.md                                            # Vulnerability disclosure policy & 2026 security controls
+├── GOVERNANCE.md                                          # Maintainer roles & fintech approval gates
+├── ROADMAP.md                                             # Completed milestones & 2027 PQC/E2EE roadmap
+├── SUPPORT.md                                             # Issue routing & support channels
+├── CODE_OF_CONDUCT.md                                     # Community standards
+├── PRIVACY.md                                             # Borrower privacy & PII minimization policy
+├── TERMS.md                                               # Digital lending terms, KFS & cooling-off disclosures
+├── LICENSE.md                                             # MIT license & open-source attribution
 ├── gradle/
 │   ├── libs.versions.toml                                 # Version catalog (pinned compatible dependency set)
 │   └── wrapper/gradle-wrapper.properties                  # Gradle 9.3.1 distribution config

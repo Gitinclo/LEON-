@@ -1,0 +1,50 @@
+name: Firestore Security Rules CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "firestore.rules"
+      - "firestore.test.js"
+      - "firebase.json"
+      - "firebase-blueprint.json"
+      - ".github/workflows/firestore-rules-ci.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "firestore.rules"
+      - "firestore.test.js"
+      - "firebase.json"
+      - "firebase-blueprint.json"
+      - ".github/workflows/firestore-rules-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-rules-test:
+    name: Emulator Rules Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (required by Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Firebase CLI & Rules Unit Testing SDK
+        run: |
+          npm install --no-save firebase-tools @firebase/rules-unit-testing
+
+      - name: Run Firestore Security Rules Test Suite
+        run: |
+          npx firebase emulators:exec --only firestore --project demo-no-project \
+            'FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js'
