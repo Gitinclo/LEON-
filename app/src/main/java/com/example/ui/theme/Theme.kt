@@ -1,52 +1,139 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.example.domain.ThemePreset
 
-private val DarkColorScheme =
-  darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
+private val EmeraldLightColors = lightColorScheme(
+    primary = EmeraldPrimaryLight,
+    onPrimary = EmeraldOnPrimaryLight,
+    primaryContainer = EmeraldPrimaryContainerLight,
+    onPrimaryContainer = EmeraldOnPrimaryContainerLight,
+    secondary = EmeraldSecondaryLight,
+    onSecondary = EmeraldOnSecondaryLight,
+    secondaryContainer = EmeraldSecondaryContainerLight,
+    onSecondaryContainer = EmeraldOnSecondaryContainerLight,
+    tertiary = EmeraldTertiaryLight,
+    onTertiary = EmeraldOnTertiaryLight,
+    tertiaryContainer = EmeraldTertiaryContainerLight,
+    onTertiaryContainer = EmeraldOnTertiaryContainerLight,
+    background = EmeraldBackgroundLight,
+    onBackground = EmeraldOnSurfaceLight,
+    surface = EmeraldSurfaceLight,
+    onSurface = EmeraldOnSurfaceLight,
+    surfaceVariant = EmeraldSurfaceVariantLight,
+    onSurfaceVariant = EmeraldOnSurfaceVariantLight,
+    outline = EmeraldOutlineLight,
+    error = StatusErrorLight,
+    onError = Color.White,
+    errorContainer = StatusErrorContainerLight,
+    onErrorContainer = Color(0xFF450A0A)
+)
 
-private val LightColorScheme =
-  lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
+private val EmeraldDarkColors = darkColorScheme(
+    primary = EmeraldPrimaryDark,
+    onPrimary = EmeraldOnPrimaryDark,
+    primaryContainer = EmeraldPrimaryContainerDark,
+    onPrimaryContainer = EmeraldOnPrimaryContainerDark,
+    secondary = EmeraldSecondaryDark,
+    onSecondary = EmeraldOnSecondaryDark,
+    secondaryContainer = EmeraldSecondaryContainerDark,
+    onSecondaryContainer = EmeraldOnSecondaryContainerDark,
+    tertiary = EmeraldTertiaryDark,
+    onTertiary = EmeraldOnTertiaryDark,
+    tertiaryContainer = EmeraldTertiaryContainerDark,
+    onTertiaryContainer = EmeraldOnTertiaryContainerDark,
+    background = EmeraldBackgroundDark,
+    onBackground = EmeraldOnSurfaceDark,
+    surface = EmeraldSurfaceDark,
+    onSurface = EmeraldOnSurfaceDark,
+    surfaceVariant = EmeraldSurfaceVariantDark,
+    onSurfaceVariant = EmeraldOnSurfaceVariantDark,
+    outline = EmeraldOutlineDark,
+    error = StatusErrorDark,
+    onError = Color(0xFF450A0A),
+    errorContainer = StatusErrorContainerDark,
+    onErrorContainer = StatusErrorContainerLight
+)
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-  )
+private val MidnightLightColors = EmeraldLightColors.copy(
+    primary = NavyPrimaryLight,
+    primaryContainer = NavyPrimaryContainerLight,
+    onPrimaryContainer = Color(0xFF061E30),
+    secondary = NavySecondaryLight,
+    secondaryContainer = NavySecondaryContainerLight,
+    onSecondaryContainer = Color(0xFF042F2E),
+    background = NavyBackgroundLight,
+    surfaceVariant = NavySurfaceVariantLight
+)
+
+private val MidnightDarkColors = EmeraldDarkColors.copy(
+    primary = NavyPrimaryDark,
+    onPrimary = Color(0xFF002A28),
+    primaryContainer = NavyPrimaryContainerDark,
+    onPrimaryContainer = Color(0xFFCCF3EE),
+    secondary = NavySecondaryDark,
+    secondaryContainer = NavySecondaryContainerDark,
+    background = NavyBackgroundDark,
+    surface = NavySurfaceDark,
+    surfaceVariant = NavySurfaceVariantDark
+)
+
+private val CobaltLightColors = EmeraldLightColors.copy(
+    primary = CobaltPrimaryLight,
+    primaryContainer = CobaltPrimaryContainerLight,
+    onPrimaryContainer = Color(0xFF0C1F5C),
+    secondary = CobaltSecondaryLight,
+    secondaryContainer = CobaltSecondaryContainerLight,
+    onSecondaryContainer = Color(0xFF0F172A),
+    background = CobaltBackgroundLight,
+    surfaceVariant = CobaltSurfaceVariantLight
+)
+
+private val CobaltDarkColors = EmeraldDarkColors.copy(
+    primary = CobaltPrimaryDark,
+    onPrimary = Color(0xFF091B52),
+    primaryContainer = CobaltPrimaryContainerDark,
+    onPrimaryContainer = Color(0xFFDBE6FE),
+    secondary = CobaltSecondaryDark,
+    secondaryContainer = CobaltSecondaryContainerDark,
+    background = CobaltBackgroundDark,
+    surface = CobaltSurfaceDark,
+    surfaceVariant = CobaltSurfaceVariantDark
+)
+
+val CrestLendShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
+fun colorSchemeFor(preset: ThemePreset, darkTheme: Boolean): ColorScheme = when (preset) {
+    ThemePreset.EMERALD_SLATE -> if (darkTheme) EmeraldDarkColors else EmeraldLightColors
+    ThemePreset.MIDNIGHT_TEAL -> if (darkTheme) MidnightDarkColors else MidnightLightColors
+    ThemePreset.ROYAL_COBALT -> if (darkTheme) CobaltDarkColors else CobaltLightColors
+}
 
 @Composable
-fun MyApplicationTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = true,
-  content: @Composable () -> Unit,
+fun CrestLendTheme(
+    themePreset: ThemePreset = ThemePreset.EMERALD_SLATE,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    MaterialTheme(
+        colorScheme = colorSchemeFor(themePreset, darkTheme),
+        typography = CrestLendTypography,
+        shapes = CrestLendShapes,
+        content = content
+    )
 }

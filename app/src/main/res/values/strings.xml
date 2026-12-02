@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">CrestLend</string>
+    <string name="biometric_unlock_title">CrestLend Security Verification</string>
+    <string name="biometric_unlock_calculator_subtitle">Verify identity to access Loan Calculator &amp; Applications</string>
+    <string name="biometric_unlock_loans_subtitle">Verify identity to access Loans, Repayments &amp; Ledger</string>
+    <string name="biometric_unlock_description">Use your fingerprint, face, or device credential to protect sensitive lending actions.</string>
+    <string name="biometric_negative_cancel">Cancel</string>
+    <string name="biometric_action_apply_title">Authorize Loan Application</string>
+    <string name="biometric_action_disburse_title">Authorize Loan Disbursement</string>
+    <string name="biometric_action_repay_title">Authorize EMI Repayment</string>
+    <string name="biometric_action_cooling_off_title">Authorize Cooling-Off Exit</string>
 </resources>
