@@ -56,16 +56,22 @@
 │           ├── EnvelopeCryptoEngineTest.kt                # RFC 5869 HKDF, AES-256-GCM wire layout, AAD & rotation tests
 │           ├── ExampleRobolectricTest.kt                  # Robolectric Compose CUJ tests for calculator & resources
 │           └── ExampleUnitTest.kt                         # Baseline JVM unit test
-├── docs/                                                  # Enterprise fintech documentation pillars (see DOCUMENTATION_INDEX.md)
-│   ├── DOCUMENTATION_INDEX.md                             # Master topic map for all lending, security, ops & QA docs
-│   ├── lending/                                           # Underwriting, amortization/fees, KYC/AML, bureau & servicing specs
-│   ├── architecture/                                      # State machine, domain model, concurrency & tech debt specs
+├── docs/                                                  # Full global lending & enterprise docs (666 cataloged specs)
+│   ├── DOCUMENTATION_INDEX.md                             # Master index across all enterprise pillars & 25 lending domains
+│   ├── catalog/                                           # documentation_catalog.json & documentation_catalog.csv
+│   ├── governance/                                        # Vision, principles, onboarding, glossary, FAQ & release governance
+│   ├── lending/                                           # Core underwriting, amortization, KYC/AML, bureau & servicing specs
+│   ├── architecture/                                      # State machine, domain model, concurrency, API & tech debt specs
 │   ├── security/                                          # 2026 Cryptography/E2EE spec, threat model, RBAC & audit/retention
-│   ├── operations/                                        # Runbooks, incident response, DR/SLOs & release rollout guides
+│   ├── sre/                                               # SRE runbooks, DR, SLOs, monitoring, backups & key rotation
+│   ├── operations/                                        # Incident runbooks, DR/SLOs, release rollout & 20 lending ops SOPs
 │   ├── qa/                                                # Test strategy, math invariants, API 24-36 matrix & UAT checklist
 │   ├── legal/                                             # Regulatory compliance, GDPR/CCPA, Play Policy & subprocessors
 │   ├── adr/                                               # Architecture Decision Records (ADR-0001 & template)
-│   └── rfcs/                                              # Engineering RFC template
+│   ├── rfcs/                                              # Engineering RFC template
+│   └── {origination,kyc,underwriting,bureaus,risk_fraud,products,pricing,amortization,contracts,disbursement,servicing,payments,delinquency,collections,restructuring,collateral,escrow,accounting,compliance,borrower_ux,partners,capital_markets,analytics,engineering}/ # 25 lending domains (500 specs)
+├── scripts/
+│   └── generate_lending_docs.mjs                          # Non-destructive documentation generator, catalog exporter & verifier
 ├── .github/                                               # Filtered fintech issue/PR templates & CI/security workflows
 │   ├── ISSUE_TEMPLATE/                                    # Bug, feature, security, incident, perf, tech debt, docs & release
 │   ├── PULL_REQUEST_TEMPLATE/                             # Architecture, breaking-change & hotfix PR checklists
@@ -129,6 +135,7 @@
 | **Firestore Security Rules Tests** | `FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js` |
 | **Production / Debug APK Build** | `gradle :app:assembleDebug` |
 | **Android Lint** | `gradle :app:lintDebug` |
+| **Verify Docs Catalog & Zero Game Files** | `node scripts/generate_lending_docs.mjs --verify` |
 
 ---
 
