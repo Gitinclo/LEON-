@@ -5,6 +5,8 @@ import com.example.data.BiometricAuthManager
 import com.example.data.BiometricAvailability
 import com.example.data.BiometricSecurityState
 import com.example.data.BiometricSessionGuard
+import com.example.data.maskEmailForLogs
+import com.example.data.redactSensitivePii
 import com.example.domain.BorrowerProfile
 import com.example.domain.CountryOption
 import com.example.domain.CreditGrade
@@ -340,5 +342,103 @@ class FintechCoreUnitTest {
         assertTrue(validIncome.isValid)
         assertEquals(12_000_000L, validIncome.parsedIncomeMinor)
         assertEquals(1_500_000L, validIncome.parsedObligationsMinor)
+    }
+
+    @Test
+    fun `zero-interest APR, leap-year daily accrual, and fractional paise rounding stay exact`() {
+        // Zero-interest & zero-fee loan must report 0 bps effective APR (never clamped to 100 bps)
+        val zeroRateQuote = FinancialMathEngine.calculateLoanQuote(
+            principalMinor = 100_001L, // odd minor units to test fractional paise reconciliation
+            tenureMonths = 3,
+            annualRateBps = 0,
+            processingFeeBps = 0
+        )
+        assertEquals(0, zeroRateQuote.effectiveAprBps)
+        assertEquals(0L, zeroRateQuote.totalInterestMinor)
+        assertEquals(100_001L, zeroRateQuote.schedule.sumOf { it.principalComponentMinor })
+        assertEquals(0L, zeroRateQuote.schedule.last().closingPrincipalMinor)
+
+        // Leap-year (Actual/366) vs standard-year (Actual/365) daily accrual
+        val stdYearAccrual = FinancialMathEngine.calculateDailyAccrualMinor(
+            principalMinor = 10_000_000L, // ₹1,00,000.00
+            annualRateBps = 1200,         // 12.00%
+            days = 365,
+            isLeapYear = false
+        )
+        val leapYearAccrual = FinancialMathEngine.calculateDailyAccrualMinor(
+            principalMinor = 10_000_000L,
+            annualRateBps = 1200,
+            days = 366,
+            isLeapYear = true
+        )
+        val leapYearOneDay = FinancialMathEngine.calculateDailyAccrualMinor(
+            principalMinor = 10_000_000L,
+            annualRateBps = 1200,
+            days = 1,
+            isLeapYear = true
+        )
+        val stdYearOneDay = FinancialMathEngine.calculateDailyAccrualMinor(
+            principalMinor = 10_000_000L,
+            annualRateBps = 1200,
+            days = 1,
+            isLeapYear = false
+        )
+        assertEquals(1_200_000L, stdYearAccrual)
+        assertEquals(1_200_000L, leapYearAccrual)
+        assertTrue(leapYearOneDay < stdYearOneDay)
+    }
+
+    @Test
+    fun `balance-aware state machine blocks ACTIVE closure until principal and fees are zero`() {
+        assertTrue(
+            LoanStateMachine.validateTransition(
+                from = LoanStatus.ACTIVE,
+                to = LoanStatus.CLOSED,
+                remainingPrincipalMinor = 50_000L,
+                unpaidFeeMinor = 0L
+            ).isFailure
+        )
+        assertTrue(
+            LoanStateMachine.validateTransition(
+                from = LoanStatus.ACTIVE,
+                to = LoanStatus.CLOSED,
+                remainingPrincipalMinor = 0L,
+                unpaidFeeMinor = 500L
+            ).isFailure
+        )
+        assertTrue(
+            LoanStateMachine.validateTransition(
+                from = LoanStatus.ACTIVE,
+                to = LoanStatus.CLOSED,
+                remainingPrincipalMinor = 0L,
+                unpaidFeeMinor = 0L
+            ).isSuccess
+        )
+        // Pre-funding withdrawal from DRAFT -> CLOSED still allowed cleanly
+        assertTrue(
+            LoanStateMachine.validateTransition(
+                from = LoanStatus.DRAFT,
+                to = LoanStatus.CLOSED,
+                remainingPrincipalMinor = 100_000L,
+                unpaidFeeMinor = 0L
+            ).isSuccess
+        )
+    }
+
+    @Test
+    fun `error handler redacts emails, PAN, Aadhaar, IFSC, and JWT tokens from Logcat payloads`() {
+        assertEquals("a***v@crestlend.in", maskEmailForLogs("aarav@crestlend.in"))
+        val rawMsg = "Denied for aarav@crestlend.in PAN ABCDE1234F Aadhaar 1234 5678 9012 IFSC HDFC0001234 token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturePayload123"
+        val redacted = redactSensitivePii(rawMsg)
+        assertFalse(redacted.contains("ABCDE1234F"))
+        assertFalse(redacted.contains("1234 5678 9012"))
+        assertFalse(redacted.contains("HDFC0001234"))
+        assertFalse(redacted.contains("eyJhbGciOiJSUzI1NiJ9"))
+        assertFalse(redacted.contains("aarav@crestlend.in"))
+        assertTrue(redacted.contains("[REDACTED_PAN]"))
+        assertTrue(redacted.contains("[REDACTED_AADHAAR]"))
+        assertTrue(redacted.contains("[REDACTED_IFSC]"))
+        assertTrue(redacted.contains("[REDACTED_TOKEN]"))
+        assertTrue(redacted.contains("a***v@crestlend.in"))
     }
 }

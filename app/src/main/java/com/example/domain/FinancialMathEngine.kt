@@ -113,11 +113,15 @@ object FinancialMathEngine {
         val totalPayableIncludingFees = totalRepayment + feeMinor
         val netDisbursed = (principalMinor - feeMinor).coerceAtLeast(1L)
 
-        val effectiveAprBps = computeEffectiveAprBps(
-            netDisbursedMinor = netDisbursed,
-            schedule = schedule,
-            fallbackRateBps = annualRateBps
-        )
+        val effectiveAprBps = if (annualRateBps == 0 && processingFeeBps == 0) {
+            0
+        } else {
+            computeEffectiveAprBps(
+                netDisbursedMinor = netDisbursed,
+                schedule = schedule,
+                fallbackRateBps = annualRateBps
+            )
+        }
 
         return LoanQuote(
             principalMinor = principalMinor,
@@ -136,6 +140,30 @@ object FinancialMathEngine {
     }
 
     /**
+     * Exact per-diem interest accrual using Actual/365 (standard year) or Actual/366 (leap year)
+     * in integer minor units with HALF_EVEN banker's rounding.
+     */
+    fun calculateDailyAccrualMinor(
+        principalMinor: Long,
+        annualRateBps: Int,
+        days: Int,
+        isLeapYear: Boolean = false
+    ): Long {
+        require(principalMinor >= 0L) { "Principal must be non-negative minor units" }
+        require(annualRateBps in 0..6000) { "Annual rate must be between 0 and 6000 bps" }
+        require(days >= 0) { "Accrual days must be non-negative" }
+        if (principalMinor == 0L || annualRateBps == 0 || days == 0) return 0L
+
+        val dayCountBasis = if (isLeapYear) BigDecimal("366") else BigDecimal("365")
+        return BigDecimal.valueOf(principalMinor)
+            .multiply(BigDecimal.valueOf(annualRateBps.toLong()), MC)
+            .multiply(BigDecimal.valueOf(days.toLong()), MC)
+            .divide(BPS_DIVISOR, MC)
+            .divide(dayCountBasis, 0, RoundingMode.HALF_EVEN)
+            .longValueExact()
+    }
+
+    /**
      * Solves for monthly IRR using BigDecimal bisection where PV(cashflows) == netDisbursedMinor,
      * then converts to annualized effective APR in basis points.
      */
@@ -146,6 +174,8 @@ object FinancialMathEngine {
     ): Int {
         if (schedule.isEmpty() || netDisbursedMinor <= 0L) return fallbackRateBps
         val targetPv = BigDecimal.valueOf(netDisbursedMinor)
+        if (presentValue(schedule, ZERO) <= targetPv) return 0
+
         var low = ZERO
         var high = BigDecimal("0.15") // 180% nominal annual upper bound
 
@@ -165,7 +195,7 @@ object FinancialMathEngine {
             .multiply(BPS_DIVISOR, MC)
             .setScale(0, RoundingMode.HALF_EVEN)
             .toInt()
-        return annualizedNominalBps.coerceIn(100, 7500)
+        return annualizedNominalBps.coerceIn(0, 7500)
     }
 
     private fun presentValue(schedule: List<LoanInstallment>, monthlyRate: BigDecimal): BigDecimal {

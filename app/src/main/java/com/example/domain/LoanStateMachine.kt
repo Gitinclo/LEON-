@@ -62,6 +62,30 @@ object LoanStateMachine {
         }
     }
 
+    /**
+     * Balance-aware transition guard: closing an ACTIVE loan requires both
+     * remainingPrincipalMinor == 0L and unpaidFeeMinor == 0L.
+     */
+    fun validateTransition(
+        from: LoanStatus,
+        to: LoanStatus,
+        remainingPrincipalMinor: Long,
+        unpaidFeeMinor: Long = 0L
+    ): Result<LoanStatus> {
+        val base = validateTransition(from, to)
+        if (base.isFailure) return base
+        if (from == LoanStatus.ACTIVE && to == LoanStatus.CLOSED &&
+            (remainingPrincipalMinor != 0L || unpaidFeeMinor != 0L)
+        ) {
+            return Result.failure(
+                IllegalStateException(
+                    "Cannot close ACTIVE loan with non-zero balance (principal=$remainingPrincipalMinor, fees=$unpaidFeeMinor)"
+                )
+            )
+        }
+        return base
+    }
+
     fun createTransitionLog(
         from: LoanStatus?,
         to: LoanStatus,
